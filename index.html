@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Bản đồ Quy hoạch Hà Nội — Tầm nhìn 100 năm</title>
+<meta name="description" content="Tra cứu chức năng sử dụng đất từng khu vực Hà Nội theo Quy hoạch tổng thể Thủ đô tầm nhìn 100 năm trên bản đồ tương tác."/>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"/>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+  /* ── Reset & Base ── */
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body, #map { height: 100%; margin: 0; padding: 0;
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+
+  /* ── Panel điều khiển ── */
+  #panel {
+    position: absolute; top: 12px; left: 12px; z-index: 2;
+    background: rgba(255,255,255,.97);
+    padding: 14px 16px;
+    border-radius: 14px;
+    box-shadow: 0 4px 24px rgba(0,0,0,.14), 0 1px 3px rgba(0,0,0,.08);
+    font-size: 13px; line-height: 1.55;
+    max-width: 250px;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(0,0,0,.06);
+  }
+  #panel h3 { margin: 0 0 2px; font-size: 14px; font-weight: 700; color: #111; letter-spacing: -.01em; }
+  #panel .sub { color: #6b7280; font-size: 11px; margin: 0 0 10px; }
+
+  .brand {
+    display: flex; align-items: center; gap: 8px; text-decoration: none;
+    margin: -2px 0 10px; padding-bottom: 10px; border-bottom: 1px solid #eee;
+  }
+  .brand .mark {
+    width: 20px; height: 20px; border-radius: 6px;
+    background: linear-gradient(135deg, #dc2626, #b91c1c);
+    flex: none; box-shadow: 0 2px 6px rgba(220,38,38,.3);
+  }
+  .brand .wm { font-weight: 800; font-size: 15px; color: #111; letter-spacing: -.02em; }
+  .brand .dm { font-size: 10px; color: #9ca3af; margin-top: 1px; }
+
+  .lyr {
+    display: flex; align-items: center; gap: 7px;
+    margin: 4px 0; cursor: pointer; color: #374151;
+    font-size: 12.5px; user-select: none;
+    padding: 3px 4px; border-radius: 6px;
+    transition: background .15s;
+  }
+  .lyr:hover { background: rgba(0,0,0,.04); }
+  .lyr input[type="checkbox"] {
+    width: 14px; height: 14px; accent-color: #7c3aed;
+    margin: 0; cursor: pointer;
+  }
+  .dot {
+    width: 12px; height: 12px; border-radius: 3px; flex: none;
+    box-shadow: 0 1px 3px rgba(0,0,0,.15);
+  }
+  .hint {
+    color: #6b7280; font-size: 11px; margin-top: 10px;
+    border-top: 1px solid #eee; padding-top: 8px; line-height: 1.55;
+  }
+  .hint b { color: #374151; }
+
+  /* ── Card chi tiết ── */
+  #card {
+    position: absolute; left: 12px; bottom: 28px; z-index: 3;
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 8px 32px rgba(0,0,0,.22), 0 2px 6px rgba(0,0,0,.06);
+    padding: 14px 16px;
+    font-size: 13px; line-height: 1.55;
+    max-width: min(320px, calc(100vw - 24px));
+    display: none;
+    border: 1px solid rgba(0,0,0,.06);
+  }
+  #card.show {
+    display: block;
+    animation: cardIn .18s ease-out;
+  }
+  @keyframes cardIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: none; }
+  }
+  #card .x {
+    position: absolute; top: 8px; right: 10px;
+    cursor: pointer; color: #9ca3af; font-size: 20px; line-height: 1;
+    border: none; background: none; padding: 2px 5px;
+    border-radius: 6px; transition: all .15s;
+  }
+  #card .x:hover { color: #374151; background: rgba(0,0,0,.06); }
+  #card .top {
+    display: flex; align-items: center; flex-wrap: wrap;
+    gap: 6px; margin: 0 24px 8px 0;
+  }
+  #card .hd {
+    display: flex; align-items: center; gap: 10px;
+    margin: 0 24px 10px 0;
+  }
+  #card .sw {
+    width: 18px; height: 18px; border-radius: 5px;
+    border: 1.5px solid rgba(0,0,0,.15); flex: none;
+    box-shadow: 0 1px 3px rgba(0,0,0,.1);
+  }
+  #card .nm {
+    font-weight: 700; color: #111; font-size: 15px;
+    letter-spacing: -.01em; line-height: 1.3;
+  }
+  #card .row {
+    display: flex; gap: 8px; align-items: flex-start; margin: 6px 0;
+  }
+  #card .row .ic { flex: none; font-size: 15px; }
+  #card .k { color: #6b7280; font-size: 12px; }
+  #card .desc { color: #4b5563; font-size: 12px; margin-top: 3px; line-height: 1.5; }
+  #card .src {
+    color: #9ca3af; font-size: 10.5px; margin-top: 10px;
+    border-top: 1px solid #f0f0f0; padding-top: 8px;
+  }
+
+  .badge {
+    display: inline-block; padding: 2px 10px; border-radius: 20px;
+    font-size: 10.5px; font-weight: 700; color: #fff;
+    letter-spacing: .02em;
+    box-shadow: 0 1px 3px rgba(0,0,0,.15);
+  }
+  .chip {
+    display: inline-block; padding: 1px 8px; border-radius: 20px;
+    font-size: 10px; font-weight: 700; letter-spacing: .02em;
+    color: #fff; vertical-align: middle;
+  }
+  .note { color: #6b7280; font-size: 11px; }
+
+  /* ── Disclaimer ── */
+  #disc {
+    position: absolute; left: 50%; bottom: 3px;
+    transform: translateX(-50%); z-index: 4;
+    pointer-events: none;
+    font-size: 10px; line-height: 1.4; color: #6b7280;
+    text-shadow: 0 1px 2px rgba(255,255,255,.9);
+    max-width: min(92vw, 420px); text-align: center;
+  }
+
+  /* ── Popup ── */
+  .maplibregl-popup-content {
+    border-radius: 12px !important;
+    padding: 12px 14px !important;
+    box-shadow: 0 6px 24px rgba(0,0,0,.2) !important;
+    font-family: 'Inter', system-ui, sans-serif !important;
+    font-size: 12.5px !important;
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 480px) {
+    #panel { max-width: 200px; font-size: 12px; padding: 10px 12px; }
+    #card { max-width: calc(100vw - 20px); }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<!-- Panel điều khiển -->
+<div id="panel">
+  <div class="brand">
+    <span class="mark"></span>
+    <span>
+      <span class="wm">Quy hoạch Hà Nội</span>
+      <span class="dm">Bản đồ tương tác</span>
+    </span>
+  </div>
+  <h3>Quy hoạch sử dụng đất</h3>
+  <p class="sub">Tầm nhìn 100 năm · toàn thành phố</p>
+  <label class="lyr">
+    <input type="checkbox" id="t-qhc" checked>
+    <span class="dot" style="background:#7c3aed"></span> Quy hoạch chung (QHC)
+  </label>
+  <label class="lyr">
+    <input type="checkbox" id="t-qhpk" checked>
+    <span class="dot" style="background:#ea580c"></span> Phân khu (QHPK)
+  </label>
+  <label class="lyr">
+    <input type="checkbox" id="t-op">
+    <span class="dot" style="background:#111"></span> Xem rõ nền đường/nhãn
+  </label>
+  <div class="hint">
+    Màu vùng = <b>chức năng sử dụng đất</b> theo hệ quy hoạch Hà Nội.
+    <b>Bấm vào một khu</b> để xem chi tiết loại đất.
+  </div>
+</div>
+
+<!-- Card chi tiết vùng -->
+<div id="card">
+  <button class="x" id="card-x" aria-label="Đóng">&times;</button>
+  <div id="card-body"></div>
+</div>
+
+<!-- Disclaimer -->
+<div id="disc">Thông tin mang tính chất tham khảo, không thay thế hồ sơ pháp lý chính thức.</div>
+
+<script>
+// ============ CẤU HÌNH ============
+// Localhost: dùng proxy (server.js) để bypass CORS. Production: gọi thẳng gateway.
+const _isLocal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const MAP_BASE = _isLocal ? location.origin : 'https://gateway.datviet.ai';
+const GLYPHS   = MAP_BASE + '/font/{fontstack}/{range}.pbf';
+
+// ============ BASEMAP LAYERS (OpenMapTiles schema) ============
+const BASE_LAYERS = [
+  { id:'landcover_grass', type:'fill', source:'openmaptiles', 'source-layer':'landcover',
+    filter:['==','class','grass'], minzoom:10, maxzoom:14,
+    paint:{'fill-color':'#63E363','fill-opacity':0.5} },
+  { id:'water', type:'fill', source:'openmaptiles', 'source-layer':'water',
+    filter:['all',['==','$type','Polygon'],['!=','intermittent',1]], minzoom:0,
+    paint:{'fill-color':'hsl(205,56%,73%)'} },
+  { id:'water_intermittent', type:'fill', source:'openmaptiles', 'source-layer':'water',
+    filter:['all',['==','$type','Polygon'],['==','intermittent',1]],
+    paint:{'fill-color':'hsl(205,56%,73%)','fill-opacity':0.7} },
+  { id:'road_trunk_primary', type:'line', source:'openmaptiles', 'source-layer':'transportation',
+    filter:['all',['==','$type','LineString'],['in','class','trunk','primary']], minzoom:10, maxzoom:15,
+    layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'#f58742','line-opacity':0.8,'line-width':['interpolate',['exponential',1.4],['zoom'],6,0.5,20,20]} },
+  { id:'road_secondary_tertiary', type:'line', source:'openmaptiles', 'source-layer':'transportation',
+    filter:['all',['==','$type','LineString'],['in','class','secondary','tertiary','primary','trunk','motorway','path','track','raceway']],
+    minzoom:13, maxzoom:15,
+    layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'gray','line-opacity':1,'line-width':['interpolate',['exponential',1],['zoom'],6,0.5,20,0.5]} },
+  { id:'road_path', type:'line', source:'openmaptiles', 'source-layer':'transportation',
+    filter:['all',['==','$type','LineString'],['in','class','path','track']],
+    layout:{'line-cap':'square','line-join':'bevel'},
+    paint:{'line-color':'hsl(0,0%,97%)','line-dasharray':[1,1],'line-width':['interpolate',['exponential',1.55],['zoom'],4,0.25,20,10]} },
+  { id:'road_minor', type:'line', source:'openmaptiles', 'source-layer':'transportation',
+    filter:['all',['==','$type','LineString'],['in','class','minor','service']],
+    layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'black','line-width':0.1}, minzoom:13, maxzoom:15 },
+  { id:'road_bridge_area', type:'fill', source:'openmaptiles', 'source-layer':'transportation',
+    filter:['all',['==','$type','Polygon'],['in','brunnel','bridge']],
+    paint:{'fill-color':'hsl(47,26%,88%)','fill-opacity':0.5} },
+  { id:'admin_country_province', type:'line', source:'openmaptiles', 'source-layer':'boundary',
+    filter:['in','admin_level',1,2,3,4],
+    paint:{'line-color':'red','line-width':1.5,'line-dasharray':[2,1]} },
+  { id:'admin_ward', type:'line', source:'openmaptiles', 'source-layer':'boundary',
+    filter:['in','admin_level',5,6], minzoom:14,
+    paint:{'line-color':'red','line-width':1.2,'line-dasharray':[2,1]} },
+  { id:'admin_subward', type:'line', source:'openmaptiles', 'source-layer':'boundary',
+    filter:['in','admin_level',7,8,9,10,11], minzoom:15,
+    paint:{'line-color':'red','line-width':0.8,'line-dasharray':[2,1]} },
+  { id:'admin_country', type:'line', source:'openmaptiles', 'source-layer':'boundary',
+    filter:['all',['<=','admin_level',2],['==','$type','LineString']],
+    layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'hsl(0,0%,60%)','line-width':['interpolate',['exponential',1.3],['zoom'],3,0.5,22,15]} },
+];
+
+const LABEL_LAYERS = [
+  { id:'place_label_ward', type:'symbol', source:'openmaptiles', 'source-layer':'place',
+    filter:['all',['==','$type','Point'],['in','class','suburb','town','village']], minzoom:10,
+    layout:{'text-font':['Noto Sans Regular'],'text-anchor':'center','text-field':'{name}',
+      'text-max-width':7,'text-size':['interpolate',['linear'],['zoom'],10,15,13,22,17,30],'text-letter-spacing':0.04},
+    paint:{'text-color':'#FFB066','text-halo-blur':0.5,'text-halo-color':'#ffffff','text-halo-width':2} },
+  { id:'place_label_other', type:'symbol', source:'openmaptiles', 'source-layer':'place',
+    filter:['all',['==','$type','Point'],['in','class','neighbourhood','hamlet','island']], minzoom:16,
+    layout:{'text-font':['Noto Sans Regular'],'text-anchor':'center','text-field':'{name}',
+      'text-max-width':6,'text-size':['interpolate',['linear'],['zoom'],16,11,20,14]},
+    paint:{'text-color':'#ff9a4d','text-halo-blur':0,'text-halo-color':'hsl(0,0%,100%)','text-halo-width':1.5} },
+  { id:'road-osm-name', type:'symbol', source:'openmaptiles', 'source-layer':'transportation_name',
+    minzoom:10,
+    layout:{'symbol-placement':'line','text-field':'{name}','text-font':['Noto Sans Regular'],
+      'text-letter-spacing':0.1,'text-rotation-alignment':'map',
+      'text-size':['interpolate',['exponential',1.5],['zoom'],10,8,22,30],'text-transform':'uppercase'},
+    paint:{'text-color':'green'} },
+  { id:'poi_label', type:'symbol', source:'openmaptiles', 'source-layer':'poi',
+    filter:['all',['==','$type','Point'],['==','rank',1]], minzoom:14,
+    layout:{'icon-size':1,'text-anchor':'top','text-field':'{name}','text-font':['Noto Sans Regular'],
+      'text-max-width':8,'text-offset':[0,0.5],'text-size':11},
+    paint:{'text-color':'#666','text-halo-blur':1,'text-halo-color':'rgba(255,255,255,0.75)','text-halo-width':1} },
+  { id:'airport-label', type:'symbol', source:'openmaptiles', 'source-layer':'aerodrome_label',
+    filter:['all',['has','iata']], minzoom:10,
+    layout:{'icon-size':1,'text-anchor':'top','text-field':'{name}','text-font':['Noto Sans Regular'],
+      'text-max-width':8,'text-offset':[0,0.5],'text-size':11},
+    paint:{'text-color':'#666','text-halo-blur':1,'text-halo-color':'rgba(255,255,255,0.75)','text-halo-width':1} },
+  { id:'place_label_city', type:'symbol', source:'openmaptiles', 'source-layer':'place',
+    filter:['all',['==','$type','Point'],['==','class','city']], maxzoom:16,
+    layout:{'text-field':'{name}','text-font':['Noto Sans Regular'],'text-max-width':10,
+      'text-size':['interpolate',['linear'],['zoom'],3,12,8,16]},
+    paint:{'text-color':'hsl(0,0%,0%)','text-halo-blur':0,'text-halo-color':'hsla(0,0%,100%,0.75)','text-halo-width':2} },
+];
+
+// ============ LỚP QUY HOẠCH (source-layer: "zoning") ============
+const ZFILL_OP = 0.62;
+const ZONING_LAYERS = [
+  { id:'qhc-fill', type:'fill', source:'hn', 'source-layer':'zoning',
+    filter:['all', ['==', '$type', 'Polygon'], ['==', 'grp', 'QHC']],
+    paint:{'fill-color':['coalesce',['get','fc'],'#cccccc'],'fill-opacity':ZFILL_OP} },
+  { id:'qhpk-fill', type:'fill', source:'hn', 'source-layer':'zoning',
+    filter:['all', ['==', '$type', 'Polygon'], ['==', 'grp', 'QHPK']],
+    paint:{'fill-color':['coalesce',['get','fc'],'#cccccc'],'fill-opacity':ZFILL_OP + 0.08} },
+  { id:'zon-line', type:'line', source:'hn', 'source-layer':'zoning',
+    filter:['==', '$type', 'LineString'],
+    paint:{'line-color':['coalesce',['get','lc'],['get','fc'],'#666'],'line-width':0.7} },
+  { id:'zon-outline', type:'line', source:'hn', 'source-layer':'zoning',
+    filter:['==', '$type', 'Polygon'], minzoom:13.5,
+    paint:{'line-color':'rgba(0,0,0,.22)','line-width':0.3} },
+];
+
+// ============ KHỞI TẠO MAP ============
+const map = new maplibregl.Map({
+  container: 'map',
+  hash: true,
+  fadeDuration: 0,
+  maxParallelImageRequests: 32,
+  refreshExpiredTiles: false,
+  maxZoom: 16.5,
+  minZoom: 8,
+  center: [105.834, 21.028],
+  zoom: 11.2,
+  style: {
+    version: 8,
+    glyphs: GLYPHS,
+    sources: {
+      openmaptiles: {
+        type: 'vector',
+        tiles: [MAP_BASE + '/api/tiles/basemap-hanoi/{z}/{x}/{y}.pbf'],
+        minzoom: 0,
+        maxzoom: 14,
+        attribution: '© OpenMapTiles © OpenStreetMap contributors · Quy hoạch: Hà Nội'
+      },
+      hn: {
+        type: 'vector',
+        tiles: [MAP_BASE + '/api/tiles/hanoi/{z}/{x}/{y}.pbf'],
+        minzoom: 8,
+        maxzoom: 16,
+      }
+    },
+    layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': '#f4f3ee' } },
+      ...BASE_LAYERS,
+      ...ZONING_LAYERS,
+      ...LABEL_LAYERS,
+    ]
+  }
+});
+
+// ============ CONTROLS ============
+map.addControl(new maplibregl.FullscreenControl({ container: document.body }), 'top-right');
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+map.addControl(new maplibregl.GeolocateControl({
+  positionOptions: { enableHighAccuracy: true },
+  trackUserLocation: true
+}), 'top-right');
+map.addControl(new maplibregl.ScaleControl({ maxWidth: 90 }), 'bottom-left');
+
+// ============ PHÂN LOẠI CHỨC NĂNG ĐẤT ============
+const GRP = {
+  QHC:  ['#7c3aed', 'Quy hoạch chung'],
+  QHPK: ['#ea580c', 'Phân khu'],
+  QHCT: ['#0891b2', 'Chi tiết'],
+};
+const GRP_NOTE = {
+  QHC: 'tầm nhìn tổng thể toàn TP',
+  QHPK: 'chi tiết theo từng khu vực',
+  QHCT: 'quy hoạch chi tiết 1/500',
+};
+
+function classify(name) {
+  const s = (name || '').toLowerCase();
+  const has = (...ks) => ks.some(k => s.includes(k));
+
+  if (has('đất ở','đơn vị ở','nhóm ở','nhóm nhà','dân cư','khu phố','nhà ở','làng xóm',
+         'tái định cư','ở đô thị','ở nông thôn','ở nội đô','giãn dân','di dân'))
+    return ['🏠','Đất ở / dân cư','Khu vực để ở — nhà ở, đơn vị ở, dân cư, làng xóm đô thị.'];
+
+  if (has('cây xanh','công viên','vườn hoa','thể dục','thể thao','tdtt','sân gôn',
+         'quảng trường','vành đai xanh','hành lang xanh','nêm xanh'))
+    return ['🌳','Cây xanh / TDTT','Không gian xanh, công viên, thể thao, vành đai xanh — không xây nhà ở.'];
+
+  if (has('sông','suối','kênh','rạch','hồ','mặt nước','thủy','thoát nước'))
+    return ['💧','Mặt nước','Sông, hồ, kênh rạch — hành lang thoát nước, không xây dựng.'];
+
+  if (has('giao thông','đường sắt','bãi đỗ','bến xe','bến','nhà ga','đầu mối',
+         'hạ tầng kỹ thuật','htkt','sân bay','cảng'))
+    return ['🚦','Giao thông / hạ tầng','Đất giao thông, bãi đỗ, đầu mối hạ tầng kỹ thuật.'];
+
+  if (has('công nghiệp','công nghệ cao','tiểu thủ','làng nghề','kho tàng','kho bãi'))
+    return ['🏭','Công nghiệp / kho','Đất công nghiệp, công nghệ cao, kho tàng, làng nghề.'];
+
+  if (has('nông nghiệp','trồng lúa','cây lâu năm','canh tác','sản xuất nông','rừng','lâm nghiệp'))
+    return ['🌾','Nông - lâm nghiệp','Đất nông nghiệp, canh tác, rừng phòng hộ/đặc dụng/sản xuất.'];
+
+  if (has('an ninh','quốc phòng','quân sự'))
+    return ['🛡️','An ninh / quốc phòng','Đất phục vụ an ninh — quốc phòng.'];
+
+  if (has('di tích','tôn giáo','tín ngưỡng','đình','chùa','nghĩa trang','nghĩa địa','tâm linh'))
+    return ['🏛️','Di tích / tôn giáo','Di tích, tôn giáo, tín ngưỡng, nghĩa trang.'];
+
+  if (has('công cộng','hỗn hợp','dịch vụ','thương mại','cơ quan','trường','mầm non','nhà trẻ',
+         'giáo dục','đào tạo','y tế','bệnh viện','văn hóa','chợ','trung tâm','hành chính',
+         'du lịch','ngoại giao','sứ quán','hạ tầng xã hội'))
+    return ['🏢','Công cộng / dịch vụ','Công trình công cộng, dịch vụ, thương mại, cơ quan, trường/viện, hạ tầng xã hội.'];
+
+  if (has('dự trữ','phát triển'))
+    return ['🧭','Dự trữ / phát triển','Quỹ đất dự trữ, khu vực phát triển dài hạn.'];
+
+  if (has('dự án riêng'))
+    return ['📐','Dự án riêng','Khu vực lập quy hoạch/dự án riêng được duyệt riêng.'];
+
+  return ['📍','Chức năng khác','Chức năng sử dụng đất theo hệ quy hoạch Hà Nội.'];
+}
+
+function statusOf(name) {
+  const s = (name || '').toLowerCase();
+  if (s.includes('hiện trạng')) return ['Hiện trạng', '#0a7d3b'];
+  if (s.includes('cải tạo'))    return ['Cải tạo', '#b45309'];
+  if (s.includes('quy hoạch') || s.includes('dự kiến') || s.includes('mới'))
+    return ['Quy hoạch', '#7c3aed'];
+  return null;
+}
+
+// ============ HIGHLIGHT VÙNG CHỌN ============
+const SEL_EMPTY = { type: 'FeatureCollection', features: [] };
+
+map.on('load', () => {
+  map.addSource('sel', { type: 'geojson', data: SEL_EMPTY });
+  map.addLayer({
+    id: 'sel-fill', type: 'fill', source: 'sel',
+    paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.16 }
+  });
+  map.addLayer({
+    id: 'sel-line', type: 'line', source: 'sel',
+    paint: { 'line-color': '#1d4ed8', 'line-width': 2.6, 'line-opacity': 0.95 }
+  });
+});
+
+// ============ CARD CHI TIẾT ============
+const cardEl   = document.getElementById('card');
+const cardBody = document.getElementById('card-body');
+
+function clearSel() {
+  const s = map.getSource('sel');
+  if (s) s.setData(SEL_EMPTY);
+  cardEl.classList.remove('show');
+}
+document.getElementById('card-x').onclick = clearSel;
+
+map.on('click', (e) => {
+  const fs = map.queryRenderedFeatures(e.point, {
+    layers: ['qhpk-fill', 'qhc-fill', 'zon-line']
+  });
+  if (!fs.length) { clearSel(); return; }
+
+  const f = fs[0], p = f.properties;
+  const g = GRP[p.grp] || ['#555', p.grp || '?'];
+
+  const s = map.getSource('sel');
+  if (s) s.setData({ type: 'Feature', geometry: f.geometry, properties: {} });
+
+  const [ic, cat, desc] = classify(p.name);
+  const st = statusOf(p.name);
+
+  cardBody.innerHTML =
+    '<div class="top">' +
+      '<span class="badge" style="background:' + g[0] + '">' + g[1] + '</span>' +
+      (GRP_NOTE[p.grp] ? '<span class="note">' + GRP_NOTE[p.grp] + '</span>' : '') +
+    '</div>' +
+    '<div class="hd">' +
+      '<span class="sw" style="background:' + (p.fc || '#ccc') + '"></span>' +
+      '<span class="nm">' + (p.name || '(chưa gán loại đất)') + '</span>' +
+    '</div>' +
+    '<div class="row">' +
+      '<span class="ic">' + ic + '</span>' +
+      '<span>' +
+        '<span class="k">Nhóm:</span> <b>' + cat + '</b>' +
+        (st ? ' &nbsp;<span class="chip" style="background:' + st[1] + '">' + st[0] + '</span>' : '') +
+        '<div class="desc">' + desc + '</div>' +
+      '</span>' +
+    '</div>' +
+    '<div class="src">Nguồn: Cổng Quy hoạch TP Hà Nội · bấm vùng khác để xem tiếp</div>';
+
+  cardEl.classList.add('show');
+});
+
+['qhc-fill', 'qhpk-fill'].forEach(id => {
+  map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', id, () => map.getCanvas().style.cursor = '');
+});
+
+// ============ TOGGLE LỚP ============
+const vis = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+
+const syncZoning = () => {
+  const qhc  = document.getElementById('t-qhc').checked;
+  const qhpk = document.getElementById('t-qhpk').checked;
+  vis('qhc-fill', qhc);
+  vis('qhpk-fill', qhpk);
+  vis('zon-line', qhc || qhpk);
+  vis('zon-outline', qhc || qhpk);
+};
+document.getElementById('t-qhc').onchange  = syncZoning;
+document.getElementById('t-qhpk').onchange = syncZoning;
+
+document.getElementById('t-op').onchange = (e) => {
+  const op = e.target.checked ? 0.28 : ZFILL_OP;
+  if (map.getLayer('qhc-fill'))  map.setPaintProperty('qhc-fill', 'fill-opacity', op);
+  if (map.getLayer('qhpk-fill')) map.setPaintProperty('qhpk-fill', 'fill-opacity', op + 0.08);
+};
+
+map.on('error', (e) => {
+  console.error('MapLibre error:', e.error);
+});
+</script>
+</body>
+</html>
